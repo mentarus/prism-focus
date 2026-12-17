@@ -1,16 +1,45 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import Image from 'next/image'
+import { useSearchParams } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-export default function LoginPage() {
+const LOGIN_ERROR_MESSAGES: Record<string, string> = {
+  authentication_failed:
+    "We couldn't sign you in. Please request a new magic link and try again.",
+  exchange_failed:
+    'We could not complete your sign in. Please open the link in the same browser you requested it from, or request a new link.',
+  otp_expired:
+    'This link expired or was already used — some email security scanners open links automatically. Please request a new one.',
+  'link expired':
+    'This link expired or was already used — some email security scanners open links automatically. Please request a new one.',
+  profile_query_failed:
+    "We signed you in but couldn't load your profile. Please try again or contact support.",
+}
+
+function getLoginErrorMessage(code: string | null): string | null {
+  if (!code) return null
+  const normalized = code.trim().toLowerCase()
+  if (normalized === 'link_expired') {
+    return LOGIN_ERROR_MESSAGES.otp_expired
+  }
+  return (
+    LOGIN_ERROR_MESSAGES[normalized] ||
+    'Sign in failed. Please request a new magic link and try again.'
+  )
+}
+
+function LoginForm() {
+  const searchParams = useSearchParams()
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
+
+  const urlErrorMessage = getLoginErrorMessage(searchParams.get('error'))
 
   const handleMagicLink = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -40,6 +69,10 @@ export default function LoginPage() {
       setLoading(false)
     }
   }
+
+  const displayedMessage =
+    message ||
+    (urlErrorMessage ? { type: 'error' as const, text: urlErrorMessage } : null)
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gray-50 px-4">
@@ -71,15 +104,15 @@ export default function LoginPage() {
               />
             </div>
 
-            {message && (
+            {displayedMessage && (
               <div
                 className={`rounded-md p-4 text-sm ${
-                  message.type === 'success'
+                  displayedMessage.type === 'success'
                     ? 'bg-green-50 text-green-800'
                     : 'bg-red-50 text-red-800'
                 }`}
               >
-                {message.text}
+                {displayedMessage.text}
               </div>
             )}
 
@@ -90,5 +123,13 @@ export default function LoginPage() {
         </CardContent>
       </Card>
     </div>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   )
 }
