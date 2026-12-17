@@ -2,16 +2,28 @@ import { createClient } from '@/lib/supabase/server'
 import { NextRequest, NextResponse } from 'next/server'
 import { debug, debugError } from '@/lib/debug'
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 export async function POST(request: NextRequest) {
   try {
-    const { email } = await request.json()
-    debug('Login API called with email:', email)
+    const body = await request.json()
+    const rawEmail = typeof body?.email === 'string' ? body.email : ''
+    const email = rawEmail.trim().toLowerCase()
+    debug('Login API called')
+
+    if (!email || !EMAIL_PATTERN.test(email)) {
+      return NextResponse.json(
+        { error: 'Please enter a valid email address.' },
+        { status: 400 }
+      )
+    }
 
     const supabase = await createClient()
     debug('Supabase client created')
 
-    debug('NEXT_PUBLIC_APP_URL value:', process.env.NEXT_PUBLIC_APP_URL)
-    const redirectUrl = `${process.env.NEXT_PUBLIC_APP_URL}/auth/callback`
+    const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()
+    const baseUrl = (configuredAppUrl || new URL(request.url).origin).replace(/\/+$/, '')
+    const redirectUrl = `${baseUrl}/auth/callback`
     debug('Redirect URL:', redirectUrl)
 
     const { error } = await supabase.auth.signInWithOtp({
