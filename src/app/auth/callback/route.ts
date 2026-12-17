@@ -25,10 +25,11 @@ function getSafeNext(searchParams: URLSearchParams): string | null {
 
 function sanitizeErrorCode(value: string | null): string {
   if (!value) return 'authentication_failed'
-  const sanitized = value
-    .trim()
-    .toLowerCase()
+  const normalized = value.trim().toLowerCase()
+  if (normalized.includes('expired')) return 'otp_expired'
+  const sanitized = normalized
     .replace(/[^a-z0-9_-]/g, '_')
+    .slice(0, 64)
   return sanitized || 'authentication_failed'
 }
 
@@ -46,12 +47,14 @@ export async function GET(request: Request) {
   const next = getSafeNext(searchParams)
 
   // Supabase may redirect back with error details instead of a code/token hash.
-  const supabaseError =
-    searchParams.get('error_code') ||
-    searchParams.get('error') ||
-    searchParams.get('error_description')
-  if (supabaseError) {
-    return loginRedirect(origin, supabaseError, next)
+  const errorValues = [
+    searchParams.get('error_code'),
+    searchParams.get('error'),
+    searchParams.get('error_description'),
+  ].filter((value): value is string => Boolean(value))
+  if (errorValues.length > 0) {
+    const hasExpired = errorValues.some((value) => value.toLowerCase().includes('expired'))
+    return loginRedirect(origin, hasExpired ? 'otp_expired' : errorValues[0], next)
   }
 
   if (!tokenHash && !code) {
